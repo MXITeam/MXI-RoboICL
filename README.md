@@ -10,17 +10,17 @@ The core policy observes left-wrist, head, and right-wrist RGB together with rob
 
 ## Results
 
-The paper reports 34 non-Open tasks, with 20 scored layouts per task (680 total).
+The paper reports 597 scored layouts across 34 non-Open tasks.
 
 | Category | Tasks | Scored layouts | MXI-RoboICL |
 |---|---:|---:|---:|
-| Generalization | 12 | 240 | 61.96 |
-| Precision | 8 | 160 | 72.13 |
-| Long-Horizon | 8 | 160 | 71.53 |
-| Memory | 6 | 120 | 98.33 |
-| **Four-category overall** | **34** | **680** | **75.99** |
+| Generalization | 12 | 224 | 61.95 |
+| Precision | 8 | 150 | 72.13 |
+| Long-Horizon | 8 | 129 | 71.48 |
+| Memory | 6 | 94 | 98.15 |
+| **Four-category overall** | **34** | **597** | **75.93** |
 
-Tasks are weighted equally within categories; categories are weighted equally overall. The historical eight-task Open mean is **73.13**, giving **75.41** across five categories. These published results describe the stated benchmark configuration; optional tools or alternative prompts change that configuration. See [aggregate results and evaluation scope](docs/benchmark.md).
+Tasks are weighted equally within categories; categories are weighted equally overall. The historical eight-task Open mean is **73.13**, giving **75.37** across five categories. These published results describe the stated benchmark configuration; optional tools or alternative prompts change that configuration. See [aggregate results and evaluation scope](docs/benchmark.md).
 
 ## Installation
 
