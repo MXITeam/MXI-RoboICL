@@ -1,6 +1,6 @@
 # Optional Task-Local Tools
 
-Task-local tools are **disabled by default** and are enabled only when explicitly requested via CLI flag or environment variable.
+Task-specific tools are **disabled by default**. Each task has its own flag or environment variable, independent of [task notes](task-guidance.md).
 
 ## Hang Mugs — Landmark Measurement
 
@@ -31,7 +31,7 @@ In addition to `act`, this exposes four task-local functions (detailed in [roboi
 | `icl_pour_plan_route` | Validates a grasp–carry–pour–restore–release–home trajectory preview |
 | `icl_pour_execute_route` | Executes the validated cached route once and returns a phase-level receipt |
 
-Planning validates kinematics prior to execution; stale plans or ordinary `act` motions invalidate cached routes. Provider calls keep the standard 105 s request budget, with a 230 s outer RPC timeout for multi-step route execution.
+The planner checks kinematics before execution. A change in state or an ordinary `act` motion invalidates the cached route. Provider calls keep the standard 105 s request budget, with a 230 s outer RPC timeout for multi-step route execution.
 
 ## Visual-Feedback Presets
 

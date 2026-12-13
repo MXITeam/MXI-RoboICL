@@ -1,9 +1,9 @@
-# Optional explicit depth, triangulation, and Head projection
+# Visual feedback experiments
 
-These are opt-in policy features on the policy implementation. Existing
-profiles and defaults retain the original act schema and prompting. The presets
-share a task-independent grasp/carry/place/recovery prompt, 1-shot J12/B12,
-the same model, and all three RGB cameras. No task notes are changed.
+These one-shot presets use 12 demonstration transitions and up to 12 online
+interactions, three RGB cameras and common guidance for grasping, carrying,
+placing and recovering. The main benchmark uses an 18/6 split. The presets
+leave the task notes unchanged.
 
 | Preset under `configs/experimental/visual_feedback/` | Explicit depth | Conditional triangulation | Head marks |
 |---|---:|---:|---:|
@@ -11,7 +11,9 @@ the same model, and all three RGB cameras. No task notes are changed.
 | `tri.json` | no | yes | no |
 | `headtri.json` | no | yes | yes |
 
-For example, after the main README's installation and asset preparation:
+Follow the [setup instructions](../README.md#quick-start), set `ASTRA_API_KEY`
+and configure a copy of the preset. For example, to run Insert Tubes with
+two-view triangulation, check the configuration before starting the simulator.
 
 ```bash
 cp configs/experimental/visual_feedback/tri.json /path/to/visual-profile.json
@@ -25,126 +27,100 @@ cp configs/experimental/visual_feedback/tri.json /path/to/visual-profile.json
   --profile /path/to/visual-profile.json
 ```
 
-Copy the chosen preset and configure its endpoint and model as described in the README.
-Select the configured copy with `--profile`. The launch chain remains
-`roboicl.run -> third_party/RoboDojo/scripts/eval_policy.sh -> main.py -> deploy -> rollout`.
-Do not pass `--layout` for official full-task evaluation; see the main README.
-The presets omit unsupported provider cache extensions. Set `ASTRA_API_KEY` as described in the README.
+For a full-task evaluation, omit both `--layout` and `--official-layout-id`. These presets disable provider-specific prompt caching.
 
 ## Input geometry and image coordinates
 
-When any feature is on, rollout captures only camera intrinsics, current camera
-poses, and whitelisted robot state alongside each RGB observation. It does not
-request depth images, object poses, masks, detections, or task/reward information.
-Wrist camera poses are refreshed per observation, not copied from an initial
-frame. This capture does **not** certify RGB/renderer/proprioception timestamp
-synchronization.
+Each RGB observation includes camera intrinsics, camera poses and robot
+state. The runner updates the wrist poses at each observation. The inputs
+exclude depth images, object poses, masks, detections and rewards.
 
-`observation_id` is an opaque episode/step/RGB/state/calibration-bound identity.
-Current `view_specs` lists camera tile dimensions, scaled K, camera-to-environment
-T, and `layout_offset_uv`. K already matches the displayed camera tile. Pixels
-are continuous `[column,row]` from the tile's top-left, not from a whole triptych.
-For the runner's native 640x480 triptych, offsets are left wrist `[0,0]`, Head `[640,0]`,
-right wrist `[1280,0]`. Thumbnail K is scaled to the actual full-frame thumbnail.
-Coordinates from old compressed boundary collages are never valid current inputs.
-The existing causal TRAIN/LIVE packing and progress metadata remain in place.
+Use the current `observation_id` for queries about that observation. Its
+`view_specs` give each tile’s dimensions, scaled intrinsics K, camera pose T
+in the environment frame and `layout_offset_uv`. Specify pixels as
+`[column, row]` from the top left of the individual tile. At 640 × 480
+pixels per tile, the left wrist, head and right wrist start at `[0,0]`,
+`[640,0]` and `[1280,0]` in the combined image. Thumbnail intrinsics
+use the displayed resolution. Use the current tiles for measurements.
 
-If calibration fails validation, images remain usable and `view_specs` reports
-calibration unavailable. Triangulation then rejects rather than inventing geometry.
-Raw archived RGB and TRAIN files are never overwritten. Rendering is cached once
-per observation in the episode; repeated payload construction reuses the result.
+If calibration is unavailable, the images remain visible and triangulation
+is disabled for that observation. The runner caches each rendering and keeps
+the original images intact.
 
 ## Head projection
 
-`include_head_gripper_projection=true` draws L/magenta and R/yellow crosses on a
-copy of Head RGB only. The centre is the nominal point 0.150 m along link6 +X,
-using the same nominal reference point as the wrist projections. It is not a
-measured contact centre, object point, occlusion test, or successful-grasp signal.
-Out-of-frame/behind-camera marks are omitted. Optional failures use unmarked RGB.
-TRAIN marks use only the matching checked TRAIN Head calibration and historical
-state; missing TRAIN calibration produces an explicit unavailable block, never a
-substitute LIVE matrix. LIVE uses current observation calibration/state.
+`include_head_gripper_projection=true` marks the left gripper in magenta and
+the right gripper in yellow on a copy of the head image. Each cross projects
+a reference point 0.150 m along the positive x-axis of link 6, the same point
+used in the wrist guides. The marks give nominal gripper positions.
+They do not indicate contact or account for occlusion.
 
-Head projections complement the existing wrist overlays and pad lines.
-Both use observation-bound camera calibration.
+Each frame uses its own camera calibration and robot state. The runner
+omits points behind the camera or outside the image. Missing calibration
+leaves the image unmarked.
 
-## Triangulation protocol: original act is unchanged
+## Triangulation
 
-`include_conditional_triangulation=true` permits one plain assistant JSON message
-before act at the current observation. This is **not** a second tool:
+With `include_conditional_triangulation=true`, the model can request a
+position estimate before calling `act`. It selects the same visible feature
+in two current views and sends a JSON message.
 
 ```json
 {"type":"localization_request","observation_id":"COPY_CURRENT_ID","target":"visible tube tip","pixels":{"cam_head":[220,237],"cam_left_wrist":[402,410]}}
 ```
 
-The model chooses the same visible physical feature in exactly two current views.
-There is no detector, automatic corner selection, or mandatory viewing motion.
-The host validates the request and computes two-ray least squares locally, with
-positive depth, ray-angle, conditioning, <=2 px reprojection, <=0.02 m ray-gap,
-and <=0.02 m coordinatewise +/-1 px sensitivity checks. These are rejection
-bounds, not accuracy guarantees or statistical confidence intervals.
+The host fits a point to the two camera rays by least squares. It checks
+positive depth, ray angle and conditioning. The maximum reprojection error
+is 2 pixels and the maximum ray gap is 0.02 m. A one-pixel perturbation
+may change each coordinate by at most 0.02 m.
 
-The result (or rejection) returns as `localization_result`. The next model
-response must use original `act(actions, execution_note)` from the SAME observation.
-The query consumes zero simulator steps but adds a paid API request. Direct act
-is always allowed when no query is needed. A second query at the same observation,
-mixed text+act output, or stale identity cannot execute the proposed motion.
-Accepted coordinates and offsets to nominal gripper centres are advisory: no
-local controller automatically converts them into grasp/motion commands.
+The host returns `localization_result` with the estimate and offsets to
+the gripper centers, or a rejection. The model then sends
+`act(actions, execution_note)` for the same observation. It may also
+call `act` directly. A query adds one model request and consumes no
+simulator steps. The runner rejects repeated queries, stale observation
+IDs and messages that combine text with an action.
 
-## Explicit depth protocol: opt-in act schema extension
+## Depth estimates
 
-`require_depth_estimates=true` changes only this profile's act schema:
+`require_depth_estimates=true` extends the action arguments for this preset.
 
 ```text
 act(actions, execution_note, observation_id, depth_estimates)
 ```
 
-`depth_estimates` is a nonempty list (bounded to 32 entries); each item has exactly:
+`depth_estimates` contains 1–32 entries of this form.
 
 ```json
 {"object":"visible object label","camera":"cam_head","pixel_uv":[220,237],"depth_m":0.45}
 ```
 
-Depth is the model's estimated positive **optical-axis Z in metres**, not Euclidean
-range or measured depth. Cover the current interaction object; during placement
-include the destination. Both arm action vectors remain mandatory. Coverage follows
-the actual interaction, not one estimate per arm. A declaration applies to the
-current decision, not every future state in its predicted chunk.
+Estimate depth along the camera’s optical axis in meters. Include the object
+being manipulated and, during placement, its destination. Each prediction
+still supplies actions for both arms. The depth estimates apply to the
+current decision. Demonstration actions keep their original format.
 
-The host checks identity, exact fields, labels, current cameras, finite numeric
-values, tile bounds, and positive Z **before** accepting the tensor. It cannot
-verify accuracy, semantic identity, object coverage, contact, or collision freedom.
-No depth backprojection, ground-truth comparison, or action adjustment is performed.
-The model still generates actions from RGB, calibration and proprioception.
-Historical TRAIN acts remain original and are explicitly exempt from LIVE fields;
-no synthetic depth labels are added to reference trajectories.
-
-If current evidence is insufficient, the model may safely decline:
+The runner checks the observation ID, fields, labels, camera, finite values,
+pixel bounds and positive depth. It does not use the estimate to adjust
+the action. When the object is occluded, the model can report missing depth.
 
 ```json
 {"type":"depth_unavailable","observation_id":"COPY_CURRENT_ID","reason":"target is occluded"}
 ```
 
-This ends inference with zero new policy motion, preserving the existing official
-failure/safety handling. It does not open grippers, restart the episode, or assign
-a fabricated score. Invalid acts follow the runner's bounded observed-state recovery;
-local recovery holds are explicitly logged and never given fake depth declarations.
-Depth and triangulation are separate experiment modes; simultaneous enabling is
-rejected rather than silently contaminating the comparison.
+This ends inference without issuing a new motion. Invalid actions use the
+runner’s recovery procedure, which holds the observed joint and gripper
+targets for one simulator step. Depth estimation and triangulation run in
+separate experiments.
 
-## Timing, budgets and evidence
+## Timing and logs
 
-Query and subsequent act share one 105 s decision allowance within the existing
-120 s native RPC limit. A transport deadline covers connection/headers/body reads.
-A late HTTP result is quarantined; no further POST is allowed until its worker
-exits. Recovery holds preserve observed joint/gripper targets and consume a native
-step; a localization calculation itself consumes none. Nonretryable HTTP errors,
-including 402, stop further requests on that model instance. No account or model
-fallback is introduced. The configured run, request and consecutive-failure limits apply.
+A query and its subsequent action share a 105-second decision budget within
+the 120-second simulator timeout. After a timeout, the runner waits for the
+pending request to exit before sending another. Nonretryable errors,
+including HTTP 402, stop requests on that model instance.
 
-Logs retain actual requests/responses and additionally include camera calibration,
-Head projections, localization results/counts, depth declarations/rejections, and
-transport quarantine events. `triangulation_ok` indicates geometric checks passed; `syntax_valid` for depth
-indicates schema validation passed. Evaluate the selected preset in the
-simulator to measure task performance.
+Logs include camera calibration, projected points, localization queries,
+depth estimates and request errors. `triangulation_ok` records whether a
+point passed the geometric checks. For depth estimates, `syntax_valid`
+records whether the message matched the expected format.

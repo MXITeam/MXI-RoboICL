@@ -1,11 +1,10 @@
 # Task-specific guidance
 
-Fifteen core tasks have an optional additional instruction; the other 19 core
-tasks and all eight Open tasks have no task note. Notes are disabled by default.
+Fifteen core tasks have an optional instruction. The other 19 core tasks and all eight Open tasks have none. Notes are disabled by default.
 Pass `--task-note` to include the selected task's note once in the opening user
 message, after the task instruction and before the official documentation.
 
-Task tools are enabled separately; see [task tools](task-tools.md).
+Enable [task tools](task-tools.md) separately.
 
 ## Tasks with dedicated notes
 
@@ -27,20 +26,10 @@ Task tools are enabled separately; see [task tools](task-tools.md).
 | [Store Laptop and Headphones](../configs/tasks/store_laptop_and_headphones.json) | Verify headphone retention and hanging support, close and regrasp the laptop, and verify upright slot placement |
 | [Sweep Blocks](../configs/tasks/sweep_blocks.json) | Preserve the requested handover, collect all blocks, and verify the final tool arrangement |
 
-The linked JSON files contain the complete operative text. The table summarizes
-behavior; it is not an additional prompt source.
+Each task link opens the full instruction.
 
-## Other task-specific configuration
+## Action limits and demonstrations
 
-Optional task notes are separate from per-task action-chunk horizons and motion
-bounds. Five tasks (`build_tower`, `classify_objects`, `deposit_coin`,
-`fasten_screws`, and `insert_key`) slightly relax the shared per-step
-translation or rotation bound in their task JSON so `validate_train_actions`
-accommodates the peak step norm present in the official RoboDojo expert
-demonstrations. Every task also uses a fixed prediction/execution horizon in
-`configs/adaptive_horizons.json`.
+The [action horizon](../configs/adaptive_horizons.json) is fixed for each task. Build Tower, Classify Objects, Deposit Coin, Fasten Screws and Insert Key use higher per-step translation or rotation limits to accommodate the largest movements in their expert demonstrations. These limits apply with or without task notes.
 
-`organize_table` and `sweep_blocks` retain explicit demonstration-instruction
-aliases for their supported scene variants. `hang_mugs` and
-`pour_balls_into_vase` additionally support opt-in task-local tools; see
-[task tools](task-tools.md) for their CLI flags and environment variables.
+Organize Table and Sweep Blocks accept alternative instruction wording for different scene variants.

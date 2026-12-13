@@ -8,20 +8,15 @@
 
 ![MXI-RoboICL overview](images/method_overview.png)
 
-**MXI-RoboICL** controls a bimanual robot using a frozen vision-language model conditioned on a single visual demonstration and closed-loop execution feedback—without robot-specific pretraining or fine-tuning.
+MXI-RoboICL uses a frozen vision-language model to control two robot arms from a single demonstration. At each decision, the model predicts a sequence of arm and gripper commands. The next observation and a record of the executed steps return to the model.
 
-It introduces three input designs on top of the shared `observation -> action -> receipt -> observation` closed-loop interface:
-- **Demonstration-focused context allocation (18/6):** Shifts a fixed 24-transition one-shot budget from 12/12 to 18 demonstration and 6 online transitions while retaining temporal anchors and recent execution receipts.
-- **Observation-bound camera geometry:** Pairs every retained wrist image—across demonstrations and live rollouts—with its capture-time camera extrinsics and proprioceptive state.
-- **Visual and numerical grasp references:** Projects the nominal grasp center (red cross) and inner finger-pad edges (cyan segments) onto wrist RGB views alongside their 3D and pixel coordinates.
-
-By default, `roboicl.run` runs the shared one-shot **J18/B6** geometry-aware `act` policy with **no task-specific notes and no task-local tools**.
-
----
+- **Demonstration and online history.** The model sees 18 transitions sampled across the demonstration and up to six from the current episode.
+- **Camera geometry.** Each wrist image is paired with the camera pose and robot state at capture time.
+- **Grasp references.** A red cross marks the nominal grasp center and cyan lines mark the inner finger-pad edges. The model also receives their pixel coordinates, the 3D grasp center, and the pad separation estimated from the preceding gripper command.
 
 ## Results
 
-RoboDojo progress scores for GPT-6 Astra across 34 core tasks, with 597 scored layouts.
+With GPT-6 Astra, MXI-RoboICL scores **75.93** across 34 one-shot RoboDojo tasks. Each category receives equal weight.
 
 ![Benchmark performance](images/teaser_benchmark.png)
 
@@ -33,15 +28,17 @@ RoboDojo progress scores for GPT-6 Astra across 34 core tasks, with 597 scored l
 | Memory | 6 | 94 | 98.15 |
 | **Four-category overall** | **34** | **597** | **75.93** |
 
-Across all 42 tasks (including the 8 zero-shot Open tasks at **73.13**), MXI-RoboICL achieves a five-category mean of **75.37**. On the 22 tasks shared with the original RoboICL Report, the three-category mean increases from **50.88 to 80.58 (+29.71 points)**. See [docs/benchmark.md](docs/benchmark.md) for full details.
+Including eight zero-shot Open tasks (mean **73.13**) brings the five-category mean to **75.37** across 42 tasks.
 
----
+On the 22 tasks shared with RoboICL v1, the three-category mean rises from 50.88 to 80.58 (+29.71 points). RoboICL v1 assigned zero to five unevaluated tasks. Across the 17 tasks both systems evaluated, the means are 64.73 and 81.53 (+16.80 points).
+
+The [task results and settings](docs/benchmark.md) list each demonstration, action horizon and layout count. The paper uses an extra instruction on 15 tasks. For these tasks, pass `--task-note` to include it. Task-specific tools have [separate switches](#optional-extensions).
 
 ## Quick Start
 
 ### 1. Installation
 
-Full simulation requires **Linux, an NVIDIA GPU (CUDA/Vulkan), and Isaac Sim 5.1**. The policy (Python 3.11) and simulator run in separate Python environments.
+Simulation requires **Linux, an NVIDIA GPU (CUDA/Vulkan), and Isaac Sim 5.1**. Use separate Python environments for the policy (Python 3.11) and simulator.
 
 ```bash
 git clone --recurse-submodules https://github.com/MXITeam/MXI-RoboICL.git
@@ -54,7 +51,7 @@ For an existing checkout, initialize the pinned submodules (`configs/upstream.lo
 git submodule update --init --recursive
 ```
 
-Set up the policy environment and install the simulator adapter dependencies:
+Install Isaac Sim and the pinned IsaacLab and cuRobo dependencies in the simulator environment. Then set up the policy environment and install the simulator adapter dependencies.
 
 ```bash
 python3.11 -m venv .venv
@@ -70,7 +67,7 @@ source setup/paths.sh
 "$ROBOICL_SIM_PYTHON" -m pip install -r setup/requirements-sim.txt -c setup/constraints-sim.txt
 ```
 
-*(Install Isaac Sim and the pinned IsaacLab/cuRobo dependencies in the simulator environment first. If required by your system, set `ROBOICL_SIM_LD_PRELOAD=/path/to/environment/lib/libstdc++.so.6`.)*
+If the simulator needs a specific C++ runtime, set `ROBOICL_SIM_LD_PRELOAD` to the path of its `libstdc++.so.6`.
 
 ### 2. Assets and Demonstrations
 
@@ -82,20 +79,21 @@ Fetch the pinned RoboDojo asset tree:
   --cache /path/to/robodojo-asset-cache
 ```
 
-For one-shot tasks, place one raw HDF5 demonstration from the [RoboDojo dataset](https://huggingface.co/datasets/RoboDojo-Benchmark/RoboDojo) under:
+For a one-shot task, use the episode listed in the [task settings](docs/benchmark.md#core-task-settings). Place its HDF5 file from the [RoboDojo dataset](https://huggingface.co/datasets/RoboDojo-Benchmark/RoboDojo) under:
 
 ```text
 data/runtime-data/<task>/train/episode_*.hdf5
 ```
 
-At launch, the runner uniformly samples 18 non-overlapping action windows and validates action limits, images, and observation-bound calibration automatically.
+For the one-shot benchmark, the runner samples 18 non-overlapping action windows across the demonstration, from the first window to the last one that satisfies the action limits. It checks the images and their capture-time calibration.
 
 ### 3. Run Evaluation
 
-Copy a provider-neutral protocol template and set your Responses API `endpoint` and `model`:
+Copy the profiles you plan to use. Set the Responses API `endpoint` and `model` in each copy.
 
 ```bash
 cp configs/protocols/one_shot_j18_b6.json /path/to/profile.json
+cp configs/protocols/zero_shot_b25.json /path/to/zero-shot-profile.json
 export ASTRA_API_KEY=your-provider-key
 ```
 
@@ -114,7 +112,6 @@ Launch evaluation:
   --shots 1 --seed 0 --gpu 0 --profile /path/to/profile.json
 
 # Zero-shot Open tasks (J0/B25)
-cp configs/protocols/zero_shot_b25.json /path/to/zero-shot-profile.json
 "$ROBOICL_POLICY_PYTHON" -m roboicl.run align_blocks \
   --shots 0 --seed 0 --gpu 0 --profile /path/to/zero-shot-profile.json
 ```
@@ -125,11 +122,12 @@ Use `--variant random` for randomized layouts and `--official-layout-id N` to ev
 
 ## Optional Extensions
 
-All optional extensions are **disabled by default** and can be enabled independently when desired:
+Task notes and task-specific tools are off by default.
 
-- **Task notes (`--task-note`):** Includes an optional short task instruction available for 15 core tasks ([docs/task-guidance.md](docs/task-guidance.md)).
-- **Task-local tools (`--enable-task-geometry` / `--enable-route-tools`):** Opt-in handle/peg measurement for `hang_mugs` and route preview/execution for `pour_balls_into_vase` ([docs/task-tools.md](docs/task-tools.md)).
-- **Visual-feedback presets:** Opt-in calibrated two-view triangulation, head-camera gripper projections, and depth-estimation presets under `configs/experimental/visual_feedback/` ([docs/visual-feedback.md](docs/visual-feedback.md)).
+- `--task-note` adds the instruction for the selected task. See [task guidance](docs/task-guidance.md) for the 15 supported tasks.
+- `--enable-task-geometry` enables handle and peg measurements for `hang_mugs`.
+- `--enable-route-tools` enables route preview and execution for `pour_balls_into_vase`. See [tool examples](docs/task-tools.md).
+- The [visual feedback experiments](docs/visual-feedback.md) use separate 12/12 profiles for triangulation, head-view projections and depth estimation.
 
 ---
 
@@ -145,12 +143,12 @@ third_party/    Pinned RoboDojo simulator and evaluator submodules
 
 ---
 
-## Citation
+## Cite the project
 
 ```bibtex
-@article{mxi2026roboicl,
+@misc{mxi2026roboicl,
   title   = {MXI-RoboICL: Geometry-Aware Embodied In-Context Learning},
-  author  = {MXI Team},
+  author  = {{MXI Team}},
   year    = {2026},
   url     = {https://mxiteam.github.io/roboicl/}
 }
