@@ -1,7 +1,7 @@
 <h1 align="center">MXI-RoboICL</h1>
 <p align="center"><em>Geometry-Aware Embodied In-Context Learning</em></p>
 <p align="center">
-  <a href="https://mxiteam.github.io/roboicl/">Project Page</a> ·
+  <a href="https://mxiteam.github.io/MXI-RoboICL/">Project Page</a> ·
   <a href="docs/benchmark.md">Results</a> ·
   <a href="#quick-start">Quick Start</a>
 </p>
@@ -150,7 +150,7 @@ third_party/    Pinned RoboDojo simulator and evaluator submodules
   title   = {MXI-RoboICL: Geometry-Aware Embodied In-Context Learning},
   author  = {{MXI Team}},
   year    = {2026},
-  url     = {https://mxiteam.github.io/roboicl/}
+  url     = {https://mxiteam.github.io/MXI-RoboICL/}
 }
 ```
 
