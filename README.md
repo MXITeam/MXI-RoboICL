@@ -1,37 +1,57 @@
 <h1 align="center">MXI-RoboICL</h1>
 <p align="center"><em>Geometry-Aware Embodied In-Context Learning</em></p>
-<p align="center"><a href="https://mxiteam.github.io/roboicl/">Project page</a> · <a href="docs/benchmark.md">Results</a> · <a href="docs/task-guidance.md">Task guidance</a> · <a href="docs/task-tools.md">Task tools</a></p>
+<p align="center">
+  <a href="https://mxiteam.github.io/roboicl/">Project Page</a> ·
+  <a href="docs/benchmark.md">Results</a> ·
+  <a href="#quick-start">Quick Start</a>
+</p>
 
-![Benchmark performance](images/teaser_benchmark.png)
+![MXI-RoboICL overview](images/method_overview.png)
 
-MXI-RoboICL controls a bimanual robot with a frozen multimodal model, expert demonstrations, and feedback from its own actions. It combines demonstration-focused context allocation, observation-bound camera geometry, and projected gripper references. No robot-specific training or robot checkpoint is required.
+MXI-RoboICL uses a frozen vision-language model to control two robot arms from a single demonstration. At each decision, the model predicts a sequence of arm and gripper commands. The next observation and a record of the executed steps return to the model.
 
-The core policy observes left-wrist, head, and right-wrist RGB together with robot proprioception, then predicts bounded Cartesian action chunks. Demonstrations and live interactions share the `observation -> action -> receipt -> observation` format. Camera poses stay bound to their images; execution receipts distinguish completed actions from rejected or discarded predictions.
+- **Demonstration and online history.** The model sees 18 transitions sampled across the demonstration and up to six from the current episode.
+- **Camera geometry.** Each wrist image is paired with the camera pose and robot state at capture time.
+- **Grasp references.** A red cross marks the nominal grasp center and cyan lines mark the inner finger-pad edges. The model also receives their pixel coordinates, the 3D grasp center, and the pad separation estimated from the preceding gripper command.
 
 ## Results
 
-The paper reports 34 non-Open tasks, with 20 scored layouts per task (680 total).
+With GPT-6 Astra, MXI-RoboICL scores **75.93** across 34 one-shot RoboDojo tasks. Each category receives equal weight.
+
+![Benchmark performance](images/teaser_benchmark.png)
 
 | Category | Tasks | Scored layouts | MXI-RoboICL |
 |---|---:|---:|---:|
-| Generalization | 12 | 240 | 61.96 |
-| Precision | 8 | 160 | 72.13 |
-| Long-Horizon | 8 | 160 | 71.53 |
-| Memory | 6 | 120 | 98.33 |
-| **Four-category overall** | **34** | **680** | **75.99** |
+| Generalization | 12 | 224 | 61.95 |
+| Precision | 8 | 150 | 72.13 |
+| Long-Horizon | 8 | 129 | 71.48 |
+| Memory | 6 | 94 | 98.15 |
+| **Four-category overall** | **34** | **597** | **75.93** |
 
-Tasks are weighted equally within categories; categories are weighted equally overall. The historical eight-task Open mean is **73.13**, giving **75.41** across five categories. These published results describe the stated benchmark configuration; optional tools or alternative prompts change that configuration. See [aggregate results and evaluation scope](docs/benchmark.md).
+Including eight zero-shot Open tasks (mean **73.13**) brings the five-category mean to **75.37** across 42 tasks.
 
-## Installation
+On the 22 tasks shared with RoboICL v1, the three-category mean rises from 50.88 to 80.58 (+29.71 points). RoboICL v1 assigned zero to five unevaluated tasks. Across the 17 tasks both systems evaluated, the means are 64.73 and 81.53 (+16.80 points).
 
-Full simulation requires **Linux, an NVIDIA GPU, CUDA/Vulkan, and Isaac Sim 5.1**. The policy and simulator use separate Python environments because their dependency constraints differ. Use Python **3.11** for the policy environment.
+The [task results and settings](docs/benchmark.md) list each demonstration, action horizon and layout count. The paper uses an extra instruction on 15 tasks. For these tasks, pass `--task-note` to include it. Task-specific tools have [separate switches](#optional-extensions).
+
+## Quick Start
+
+### 1. Installation
+
+Simulation requires **Linux, an NVIDIA GPU (CUDA/Vulkan), and Isaac Sim 5.1**. Use separate Python environments for the policy (Python 3.11) and simulator.
 
 ```bash
 git clone --recurse-submodules https://github.com/MXITeam/MXI-RoboICL.git
 cd MXI-RoboICL
 ```
 
-For an existing checkout, run `git submodule update --init --recursive`. The four public dependencies are pinned in `configs/upstream.lock.json`; the runner checks their revisions and clean working trees before launch.
+For an existing checkout, initialize the pinned submodules (`configs/upstream.lock.json`):
+
+```bash
+git submodule update --init --recursive
+```
+
+Install Isaac Sim and the pinned IsaacLab and cuRobo dependencies in the simulator environment. Then set up the policy environment and install the simulator adapter dependencies.
 
 ```bash
 python3.11 -m venv .venv
@@ -42,94 +62,98 @@ export ROBOICL_POLICY_PYTHON="$PWD/.venv/bin/python"
 export ROBOICL_SIM_PYTHON=/path/to/isaac-sim-environment/bin/python
 export ROBOICL_DATA_ROOT="$PWD/data"
 export ROBOICL_RESULTS_ROOT="$PWD/results"
-source setup/paths.sh  # Bash
+source setup/paths.sh
 
 "$ROBOICL_SIM_PYTHON" -m pip install -r setup/requirements-sim.txt -c setup/constraints-sim.txt
 ```
 
-Install Isaac Sim and the pinned IsaacLab/cuRobo dependencies in the simulator environment first. `requirements-sim.txt` supplies direct adapter dependencies, not the simulator itself. If that environment requires its own C++ runtime, set `ROBOICL_SIM_LD_PRELOAD=/path/to/environment/lib/libstdc++.so.6`.
+If the simulator needs a specific C++ runtime, set `ROBOICL_SIM_LD_PRELOAD` to the path of its `libstdc++.so.6`.
 
-## Assets and demonstrations
+### 2. Assets and Demonstrations
 
-Fetch the frozen public RoboDojo asset tree into an external Git LFS cache:
-
-```bash
-"$ROBOICL_POLICY_PYTHON" setup/fetch_assets.py --data-root "$ROBOICL_DATA_ROOT" --cache /path/to/robodojo-asset-cache
-```
-
-For one-shot tasks, install exactly one raw HDF5 demonstration under `data/runtime-data/<task>/train/episode_*.hdf5`. Choose a demonstration from the public [RoboDojo dataset](https://huggingface.co/datasets/RoboDojo-Benchmark/RoboDojo) or supply your own compatible recording. Demonstrations and generated bundles remain outside version control.
-
-The runner hashes the HDF5, samples uniform non-overlapping action windows, and validates numerical actions, images, and observation-bound calibration. To enforce an externally maintained reference selection, pass both `--enforce-reference-selection` and `--reference-archive /path/to/manifest.json`; the manifest must declare each task's source SHA256 and selected action windows under `one_shot_references`.
-
-To build a reference bundle separately:
+Fetch the pinned RoboDojo asset tree:
 
 ```bash
-"$ROBOICL_POLICY_PYTHON" -m roboicl.reference build \
-  --task "$TASK" --source "$SOURCE_HDF5" \
-  --source-id "runtime-data/$TASK/train/$(basename "$SOURCE_HDF5")" \
-  --source-sha256 "$SOURCE_SHA256" --output /path/to/reference-bundle \
-  --horizon "$H" --chunks 18
+"$ROBOICL_POLICY_PYTHON" setup/fetch_assets.py \
+  --data-root "$ROBOICL_DATA_ROOT" \
+  --cache /path/to/robodojo-asset-cache
 ```
 
-## Run
+For a one-shot task, use the episode listed in the [task settings](docs/benchmark.md#core-task-settings). Place its HDF5 file from the [RoboDojo dataset](https://huggingface.co/datasets/RoboDojo-Benchmark/RoboDojo) under:
 
-The default one-shot protocol uses J18/B6: 18 demonstration transitions and six live-memory blocks, using at most 48 of the 50 context images. Prediction and execution horizons are fixed per task by `configs/adaptive_horizons.json`. Task notes, instruction aliases, and motion-limit overrides live in `configs/tasks/`, composed after the shared harness and profile.
-
-After preparing assets and demonstrations, preflight without starting Isaac Sim or contacting a model:
-
-```bash
-"$ROBOICL_POLICY_PYTHON" -m roboicl.run fill_pen_holder --shots 1 --seed 0 --dry-run
+```text
+data/runtime-data/<task>/train/episode_*.hdf5
 ```
 
-This validates inputs, configuration, interpreters, dependency revisions, and generated evaluator commands. It reports pending reference generation when a bundle will be built at runtime.
+For the one-shot benchmark, the runner samples 18 non-overlapping action windows across the demonstration, from the first window to the last one that satisfies the action limits. It checks the images and their capture-time calibration.
 
-Run the official evaluator:
+### 3. Run Evaluation
+
+Copy the profiles you plan to use. Set the Responses API `endpoint` and `model` in each copy.
 
 ```bash
 cp configs/protocols/one_shot_j18_b6.json /path/to/profile.json
-# Set endpoint and model in /path/to/profile.json for your Responses API provider.
+cp configs/protocols/zero_shot_b25.json /path/to/zero-shot-profile.json
 export ASTRA_API_KEY=your-provider-key
-"$ROBOICL_POLICY_PYTHON" -m roboicl.run fill_pen_holder \
-  --shots 1 --seed 0 --gpu 0 --profile /path/to/profile.json
 ```
 
-Bundled profiles are provider-neutral templates: replace `https://api.example.com/v1/responses` and `your-model` before inference. Standard profiles omit provider-specific cache extensions. The `*_cache_extensions.json` templates enable optional cache fields and require a provider that supports them. `--model` or `ASTRA_MODEL` can override the model. The selected profile owns the endpoint; inherited `ASTRA_ENDPOINT` does not replace it.
-
-Zero-shot runs use J0/B25 and need no demonstration. Configure a copy of
-`configs/protocols/zero_shot_b25.json` with your provider:
+Run a preflight check (no simulator or API calls):
 
 ```bash
-"$ROBOICL_POLICY_PYTHON" -m roboicl.run align_blocks --shots 0 --seed 0 --gpu 0 --profile /path/to/zero-shot-profile.json
+"$ROBOICL_POLICY_PYTHON" -m roboicl.run fill_pen_holder \
+  --shots 1 --seed 0 --profile /path/to/profile.json --dry-run
 ```
 
-Use `--variant random` for random scenes and `--official-layout-id N` for one layout through the official evaluator. Omitting the layout ID runs the complete native layout list. `--layout N` is the separate development entry.
+Launch evaluation:
+
+```bash
+# One-shot (default J18/B6, shared act interface)
+"$ROBOICL_POLICY_PYTHON" -m roboicl.run fill_pen_holder \
+  --shots 1 --seed 0 --gpu 0 --profile /path/to/profile.json
+
+# Zero-shot Open tasks (J0/B25)
+"$ROBOICL_POLICY_PYTHON" -m roboicl.run align_blocks \
+  --shots 0 --seed 0 --gpu 0 --profile /path/to/zero-shot-profile.json
+```
+
+Use `--variant random` for randomized layouts and `--official-layout-id N` to evaluate a single layout (omit it to run the full layout set).
+
+---
+
+## Optional Extensions
+
+Task notes and task-specific tools are off by default.
+
+- `--task-note` adds the instruction for the selected task. See [task guidance](docs/task-guidance.md) for the 15 supported tasks.
+- `--enable-task-geometry` enables handle and peg measurements for `hang_mugs`.
+- `--enable-route-tools` enables route preview and execution for `pour_balls_into_vase`. See [tool examples](docs/task-tools.md).
+- The [visual feedback experiments](docs/visual-feedback.md) use separate 12/12 profiles for triangulation, head-view projections and depth estimation.
+
+---
+
+## Repository Structure
 
 ```text
-roboicl.run -> RoboDojo/scripts/eval_policy.sh -> src/eval_client/main.py
-            -> XPolicyLab/policy/RoboICL/deploy.py -> roboicl.rollout
+roboicl/        Policy loop, camera geometry, reference builder, runner, and optional extensions
+configs/        Shared harness, protocol profiles, action horizons, and task configurations
+setup/          Dependency pins, asset fetching, and environment setup scripts
+docs/           Benchmark tables and optional extension references
+third_party/    Pinned RoboDojo simulator and evaluator submodules
 ```
 
-The evaluator runs one environment per process and owns scoring, termination, and resume behavior. Exit code zero means evaluation completed; read evaluator result files for task success. Runtime logs and generated result JSON stay in the results directory, outside version control.
+---
 
-## Optional tools and prompts
+## Cite the project
 
-- **Hang Mugs:** calibrated handle/peg measurement inside `act`, followed by motion from the same observation.
-- **Pour Balls into Vase:** table measurement, rim fitting, complete route planning, and one-time execution of a checked cached route.
-- **Visual feedback:** model-estimated depth, conditional triangulation, and head-camera gripper projections.
-- **Task notes:** [20 tasks have dedicated guidance](docs/task-guidance.md) for alignment, grasping, release, and recovery, loaded directly from their task configurations.
-
-Hang Mugs and Pour Balls into Vase enable their task-local tools in their task configurations. The three visual-feedback modes are opt-in. The published core benchmark uses its stated single-act configuration; the task-tool settings are separate configurations. See [task tools and prompts](docs/task-tools.md) and [visual feedback](docs/visual-feedback.md).
-
-## Layout
-
-```text
-roboicl/        policy, reference builder, runner, and task-local tools
-configs/        task contracts, protocols, source hashes, and optional notes
-setup/          dependency pins, asset fetching, and environment paths
-docs/           benchmark results and tool interfaces
-third_party/    pinned public simulator/evaluator dependencies
+```bibtex
+@misc{mxi2026roboicl,
+  title   = {MXI-RoboICL: Geometry-Aware Embodied In-Context Learning},
+  author  = {{MXI Team}},
+  year    = {2026},
+  url     = {https://mxiteam.github.io/roboicl/}
+}
 ```
 
-## Credits and license
+## Credits and License
 
-MXI-RoboICL builds on [RoboICL](https://arxiv.org/abs/2609.34261) and [RoboDojo](https://github.com/Mosi-AI/RoboDojo). Project-owned code is licensed under [MIT](LICENSE), except the task-local route implementation, which retains its [Apache-2.0 license](roboicl/pour_route/LICENSE). Third-party dependencies and benchmark assets retain their own licenses and terms.
+MXI-RoboICL builds on [RoboICL](https://arxiv.org/abs/2609.34261) and [RoboDojo](https://github.com/Mosi-AI/RoboDojo). Project code is released under the [MIT License](LICENSE), except the optional route-transfer module under `roboicl/pour_route/`, which retains its [Apache-2.0 License](roboicl/pour_route/LICENSE).
