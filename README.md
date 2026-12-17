@@ -30,7 +30,7 @@ With GPT-6 Astra, MXI-RoboICL scores **75.93** across 34 one-shot RoboDojo tasks
 
 Including eight zero-shot Open tasks (mean **73.13**) brings the five-category mean to **75.37** across 42 tasks.
 
-On the 22 tasks shared with RoboICL v1, the three-category mean rises from 50.88 to 80.58 (+29.71 points). RoboICL v1 assigned zero to five unevaluated tasks. Across the 17 tasks both systems evaluated, the means are 64.73 and 81.53 (+16.80 points).
+On the 22 tasks shared with RoboICL, the three-category mean rises from 50.88 to 80.58 (+29.71 points). RoboICL assigned zero to five unevaluated tasks. Across the 17 tasks both systems evaluated, the means are 64.73 and 81.53 (+16.80 points).
 
 The [task results and settings](docs/benchmark.md) list each demonstration, action horizon and layout count. The paper uses an extra instruction on 15 tasks. For these tasks, pass `--task-note` to include it. Task-specific tools have [separate switches](#optional-extensions).
 

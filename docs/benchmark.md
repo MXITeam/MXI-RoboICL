@@ -14,9 +14,9 @@ Of 604 evaluations, 597 yielded scores. Three Make Toast, two Cover Blocks and t
 
 We average scores over layouts within each task, then give each task equal weight within its category. The overall score is the mean of the category means. In Generalization, we pool standard and randomized layouts for each task. Giving the two variants equal weight as on the RoboDojo leaderboard yields 61.91 for Generalization and 75.92 overall.
 
-## Comparison with RoboICL v1
+## Comparison with RoboICL
 
-| Tasks | RoboICL v1 | MXI-RoboICL | Gain (points) |
+| Tasks | RoboICL | MXI-RoboICL | Gain (points) |
 |---|---:|---:|---:|
 | Precision | 38.53 | 72.13 | +33.60 |
 | Long-Horizon | 44.11 | 71.48 | +27.37 |
@@ -24,7 +24,7 @@ We average scores over layouts within each task, then give each task equal weigh
 | All 22 shared tasks | 50.88 | 80.58 | +29.71 |
 | 17 tasks evaluated by both systems | 64.73 | 81.53 | +16.80 |
 
-[Table 2 of RoboICL v1](https://arxiv.org/abs/2609.34261v1) assigns zero to five unevaluated tasks. The 17-task comparison excludes them. Both comparisons weight the three categories equally. Gains use unrounded means.
+[Table 2 of RoboICL](https://arxiv.org/abs/2609.34261v1) assigns zero to five unevaluated tasks. The 17-task comparison excludes them. Both comparisons weight the three categories equally. Gains use unrounded means.
 
 ## Core task settings
 
